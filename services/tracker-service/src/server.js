@@ -1,7 +1,7 @@
+require("dotenv").config(); // must stay the very first line
 
 const express = require("express");
 const cors = require("cors");
-require("dotenv").config();
 
 const app = express();
 
@@ -13,6 +13,14 @@ app.get("/health", (req, res) => {
         service: "Tracker Service",
         status: "running"
     });
+});
+
+app.use("/projects", require("./routes/projects"));
+
+// Catches any error that a route did not handle
+app.use((err, req, res, next) => {
+    console.error(err);
+    res.status(500).json({ error: "Something went wrong" });
 });
 
 const PORT = process.env.PORT || 3002;
