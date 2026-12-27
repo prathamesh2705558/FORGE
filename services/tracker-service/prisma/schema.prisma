@@ -33,6 +33,8 @@ model Project {
   createdAt   DateTime        @default(now())
   members     ProjectMember[]
   milestones  Milestone[]
+  taskCounter Int             @default(0)
+  tasks       Task[]
 }
 
 model ProjectMember {
@@ -52,4 +54,74 @@ model Milestone {
   name      String
   dueDate   DateTime
   createdAt DateTime @default(now())
+  tasks     Task[]
+}
+enum TaskState {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  BLOCKED
+  DONE
+  CANCELLED
+}
+
+enum Priority {
+  URGENT
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum TaskType {
+  FEATURE
+  BUG
+  CHORE
+  DOCS
+}
+
+model Task {
+  id          String           @id @default(uuid())
+  project     Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  number      Int
+  title       String
+  description String           @default("")
+  state       TaskState        @default(BACKLOG)
+  priority    Priority         @default(MEDIUM)
+  type        TaskType         @default(FEATURE)
+  labels      String[]
+  assigneeId  String?
+  reviewerId  String?
+  reporterId  String
+  dueDate     DateTime?
+  estimate    Int?
+  milestone   Milestone?       @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  milestoneId String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  checklist   ChecklistItem[]
+  blocks      TaskDependency[] @relation("Blocker")
+  blockedBy   TaskDependency[] @relation("Blocked")
+
+  @@unique([projectId, number])
+}
+
+model ChecklistItem {
+  id        String   @id @default(uuid())
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId    String
+  text      String
+  done      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model TaskDependency {
+  id        String @id @default(uuid())
+  blocker   Task   @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockerId String
+  blocked   Task   @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  blockedId String
+
+  @@unique([blockerId, blockedId])
 }
