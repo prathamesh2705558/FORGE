@@ -2,6 +2,7 @@ const express = require("express");
 const prisma = require("../config/prisma");
 const wrap = require("../utils/wrap");
 const { requireAuth } = require("../middleware/auth");
+const { logActivity } = require("../utils/activity");
 const {
   STATES, DEV_STATES, taskInclude, present, parseIdentifier, loadTask,
   validateTaskFields, buildTaskWhere, pageOf,
@@ -45,7 +46,7 @@ router.get(
 );
 
 // Update a task.
-// Mentors/admins can change everything except the assignee (that is the handoff, Day 6).
+// Mentors/admins can change everything except the assignee (that is the handoff).
 // A developer can only move their OWN task between a few states.
 router.patch(
   "/:identifier",
@@ -85,10 +86,35 @@ router.patch(
       return res.status(400).json({ error: "Nothing to update" });
     }
 
-    const updated = await prisma.task.update({
-      where: { id: task.id },
-      data,
-      include: taskInclude,
+    // Work out what really changed (old value vs new value)
+    const changes = {};
+    for (const field of Object.keys(data)) {
+      const before = JSON.stringify(task[field] ?? null);
+      const after = JSON.stringify(data[field] ?? null);
+      if (before !== after) {
+        changes[field] = { from: task[field] ?? null, to: data[field] ?? null };
+      }
+    }
+    if (Object.keys(changes).length === 0) {
+      return res.json(present(task, project.key)); // nothing really changed
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const u = await tx.task.update({ where: { id: task.id }, data, include: taskInclude });
+      const { state, ...others } = changes;
+      if (state) {
+        await logActivity(tx, {
+          task: u, key: project.key, actorId: req.user.id,
+          type: "STATE_CHANGED", data: { from: state.from, to: state.to },
+        });
+      }
+      if (Object.keys(others).length > 0) {
+        await logActivity(tx, {
+          task: u, key: project.key, actorId: req.user.id,
+          type: "FIELDS_UPDATED", data: others,
+        });
+      }
+      return u;
     });
     res.json(present(updated, project.key));
   })
@@ -186,9 +212,16 @@ router.post(
     });
     if (exists) return res.status(409).json({ error: "Dependency already exists" });
 
-    await prisma.taskDependency.create({
-      data: { blockerId: blocker.id, blockedId: ctx.task.id },
+    await prisma.$transaction(async (tx) => {
+      await tx.taskDependency.create({
+        data: { blockerId: blocker.id, blockedId: ctx.task.id },
+      });
+      await logActivity(tx, {
+        task: ctx.task, key: ctx.project.key, actorId: req.user.id,
+        type: "DEPENDENCY_ADDED", data: { blockedBy: `${ctx.project.key}-${blocker.number}` },
+      });
     });
+
     const fresh = await prisma.task.findUnique({ where: { id: ctx.task.id }, include: taskInclude });
     res.status(201).json(present(fresh, ctx.project.key));
   })
@@ -211,8 +244,16 @@ router.delete(
     });
     if (!blocker) return res.status(404).json({ error: "Blocking task not found" });
 
-    await prisma.taskDependency.deleteMany({
-      where: { blockerId: blocker.id, blockedId: ctx.task.id },
+    await prisma.$transaction(async (tx) => {
+      const removed = await tx.taskDependency.deleteMany({
+        where: { blockerId: blocker.id, blockedId: ctx.task.id },
+      });
+      if (removed.count > 0) {
+        await logActivity(tx, {
+          task: ctx.task, key: ctx.project.key, actorId: req.user.id,
+          type: "DEPENDENCY_REMOVED", data: { blockedBy: `${ctx.project.key}-${blocker.number}` },
+        });
+      }
     });
     res.json({ message: "Removed" });
   })

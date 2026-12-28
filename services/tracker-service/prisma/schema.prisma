@@ -103,6 +103,9 @@ model Task {
   checklist   ChecklistItem[]
   blocks      TaskDependency[] @relation("Blocker")
   blockedBy   TaskDependency[] @relation("Blocked")
+  handoffs    Handoff[]
+  comments    Comment[]
+  activities  Activity[]
 
   @@unique([projectId, number])
 }
@@ -124,4 +127,43 @@ model TaskDependency {
   blockedId String
 
   @@unique([blockerId, blockedId])
+}
+enum Visibility {
+  PUBLIC
+  INTERNAL
+}
+
+model Handoff {
+  id        String   @id @default(uuid())
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId    String
+  fromId    String
+  toId      String
+  note      String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model Comment {
+  id         String     @id @default(uuid())
+  task       Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId     String
+  authorId   String
+  body       String
+  visibility Visibility @default(PUBLIC)
+  mentions   String[]
+  createdAt  DateTime   @default(now())
+}
+
+model Activity {
+  id        String   @id @default(uuid())
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId    String
+  actorId   String
+  type      String
+  data      Json     @default("{}")
+  internal  Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  @@index([taskId, createdAt])
 }

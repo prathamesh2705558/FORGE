@@ -1,5 +1,6 @@
 const express = require("express");
 const prisma = require("../config/prisma");
+const { logActivity } = require("../utils/activity");
 const wrap = require("../utils/wrap");
 const { requireAuth } = require("../middleware/auth");
 const { loadProject } = require("../utils/projectAccess");
@@ -33,14 +34,14 @@ router.post(
       ? req.body.checklist.map((t) => String(t).trim()).filter(Boolean).slice(0, 50)
       : [];
 
-    // Bump the counter and create the task together, so numbers never repeat
+    // Bump the counter, create the task and log it on the timeline, all together
     const task = await prisma.$transaction(async (tx) => {
       const p = await tx.project.update({
         where: { id: access.project.id },
         data: { taskCounter: { increment: 1 } },
         select: { taskCounter: true },
       });
-      return tx.task.create({
+      const created = await tx.task.create({
         data: {
           ...checked.data,
           projectId: access.project.id,
@@ -50,6 +51,14 @@ router.post(
         },
         include: taskInclude,
       });
+      await logActivity(tx, {
+        task: created,
+        key: access.project.key,
+        actorId: req.user.id,
+        type: "TASK_CREATED",
+        data: { title: created.title },
+      });
+      return created;
     });
 
     res.status(201).json(present(task, access.project.key));

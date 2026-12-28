@@ -18,6 +18,7 @@ app.get("/health", (req, res) => {
 app.use("/projects", require("./routes/projects"));
 app.use("/projects", require("./routes/projectTasks"));
 app.use("/tasks", require("./routes/tasks"));
+app.use("/tasks", require("./routes/taskActivity"));
 
 // Catches any error that a route did not handle
 app.use((err, req, res, next) => {
