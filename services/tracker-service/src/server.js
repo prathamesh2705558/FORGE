@@ -9,6 +9,13 @@ const app = express();
 
 app.use(cors());
 app.use(express.json());
+// Shows the correlation id that the gateway sends, so one action can be followed everywhere
+app.use((req, res, next) => {
+    const id = req.headers["x-correlation-id"] || "-";
+    res.setHeader("x-correlation-id", id);
+    console.log(`[${id}] ${req.method} ${req.originalUrl}`);
+    next();
+});
 
 app.get("/health", (req, res) => {
     res.status(200).json({
