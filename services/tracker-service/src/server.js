@@ -2,6 +2,8 @@ require("dotenv").config(); // must stay the very first line
 
 const express = require("express");
 const cors = require("cors");
+const bus = require("./events/bus");
+const { onMemberEvent } = require("./services/memberCache");
 
 const app = express();
 
@@ -17,6 +19,7 @@ app.get("/health", (req, res) => {
 
 app.use("/projects", require("./routes/projects"));
 app.use("/projects", require("./routes/projectTasks"));
+app.use("/projects", require("./routes/flagged"));
 app.use("/tasks", require("./routes/tasks"));
 app.use("/tasks", require("./routes/taskActivity"));
 
@@ -31,3 +34,7 @@ const PORT = process.env.PORT || 3002;
 app.listen(PORT, () => {
     console.log(`Tracker Service running on port ${PORT}`);
 });
+
+// Listen to everything Identity says about members (member.created, .updated, .deactivated)
+bus.subscribe("tracker.member-events", ["member.*"], onMemberEvent);
+bus.connect(); // runs in the background, the server does not wait for it

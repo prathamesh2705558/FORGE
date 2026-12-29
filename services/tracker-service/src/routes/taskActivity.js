@@ -4,6 +4,8 @@ const wrap = require("../utils/wrap");
 const { requireAuth } = require("../middleware/auth");
 const { loadTask, taskInclude, present } = require("../utils/taskHelpers");
 const { logActivity } = require("../utils/activity");
+const { peopleMap, person } = require("../services/memberCache");
+const bus = require("../events/bus");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -69,6 +71,19 @@ router.post(
         },
       });
       return { updated, handoff };
+    });
+
+    // Tell the rest of the system. (Notifications will listen to this later.)
+    bus.publish("task.handed_off", {
+      taskId: ctx.task.id,
+      identifier: `${ctx.project.key}-${ctx.task.number}`,
+      projectKey: ctx.project.key,
+      title: ctx.task.title,
+      handoffId: result.handoff.id,
+      fromId: req.user.id,
+      toId: assigneeId,
+      previousAssigneeId: previous,
+      note,
     });
 
     res.status(201).json({
@@ -152,7 +167,8 @@ router.get(
       },
       orderBy: { createdAt: "asc" },
     });
-    res.json(comments);
+    const map = await peopleMap(comments.map((c) => c.authorId));
+    res.json(comments.map((c) => ({ ...c, author: person(map, c.authorId) })));
   })
 );
 
@@ -213,7 +229,13 @@ router.get(
       }),
       prisma.activity.count({ where }),
     ]);
-    res.json({ items, total, page, limit });
+    const map = await peopleMap(items.map((a) => a.actorId));
+    res.json({
+      items: items.map((a) => ({ ...a, actor: person(map, a.actorId) })),
+      total,
+      page,
+      limit,
+    });
   })
 );
 

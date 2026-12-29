@@ -4,7 +4,7 @@ const wrap = require("../utils/wrap");
 const { requireAuth, requireAdmin } = require("../middleware/auth");
 const { loadProject } = require("../utils/projectAccess");
 const { memberIsActive } = require("../services/identityClient");
-
+const { peopleMap, person } = require("../services/memberCache");
 const router = express.Router();
 router.use(requireAuth); // every route in this file needs a valid token
 
@@ -179,7 +179,8 @@ router.get(
   wrap(async (req, res) => {
     const access = await loadProject(req, res);
     if (!access) return;
-    res.json(access.project.members);
+    const map = await peopleMap(access.project.members.map((m) => m.memberId));
+    res.json(access.project.members.map((m) => ({ ...m, member: person(map, m.memberId) })));
   })
 );
 

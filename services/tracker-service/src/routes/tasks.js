@@ -3,6 +3,7 @@ const prisma = require("../config/prisma");
 const wrap = require("../utils/wrap");
 const { requireAuth } = require("../middleware/auth");
 const { logActivity } = require("../utils/activity");
+const { peopleMap, person } = require("../services/memberCache");
 const {
   STATES, DEV_STATES, taskInclude, present, parseIdentifier, loadTask,
   validateTaskFields, buildTaskWhere, pageOf,
@@ -41,7 +42,13 @@ router.get(
   wrap(async (req, res) => {
     const ctx = await loadTask(req, res);
     if (!ctx) return;
-    res.json(present(ctx.task, ctx.project.key));
+    const map = await peopleMap([ctx.task.assigneeId, ctx.task.reviewerId, ctx.task.reporterId]);
+    res.json({
+      ...present(ctx.task, ctx.project.key),
+      assignee: person(map, ctx.task.assigneeId),
+      reviewer: person(map, ctx.task.reviewerId),
+      reporter: person(map, ctx.task.reporterId),
+    });
   })
 );
 

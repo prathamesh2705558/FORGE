@@ -167,3 +167,11 @@ model Activity {
 
   @@index([taskId, createdAt])
 }
+model MemberCache {
+  memberId  String   @id
+  name      String
+  avatarUrl String?
+  isActive  Boolean  @default(true)
+  updatedAt DateTime
+  syncedAt  DateTime @default(now()) @updatedAt
+}
