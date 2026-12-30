@@ -12,3 +12,39 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+enum ChannelType {
+  PROJECT
+  TASK
+  DM
+}
+
+model Channel {
+  id        String          @id @default(uuid())
+  type      ChannelType
+  ref       String
+  createdAt DateTime        @default(now())
+  members   ChannelMember[]
+  messages  Message[]
+
+  @@unique([type, ref])
+}
+
+model ChannelMember {
+  channel    Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  channelId  String
+  memberId   String
+  lastReadAt DateTime?
+
+  @@id([channelId, memberId])
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  channelId String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([channelId, createdAt])
+}

@@ -8,6 +8,7 @@ const { forward } = require("./lib/proxy");
 
 const IDENTITY_URL = process.env.IDENTITY_URL || "http://localhost:3001";
 const TRACKER_URL = process.env.TRACKER_URL || "http://localhost:3002";
+const CHAT_URL = process.env.CHAT_URL || "http://localhost:3003";
 
 const app = express();
 
@@ -34,6 +35,7 @@ app.get("/health/services", async (req, res) => {
   const results = await Promise.all([
     check("identity", IDENTITY_URL),
     check("tracker", TRACKER_URL),
+    check("chat", CHAT_URL),
   ]);
   res.json({ gateway: "up", ...Object.fromEntries(results) });
 });
@@ -50,6 +52,8 @@ app.use("/api/auth", toIdentity);
 app.use("/api/members", toIdentity);
 app.use("/api/projects", toTracker);
 app.use("/api/tasks", toTracker);
+const toChat = forward(CHAT_URL, "Chat");
+app.use("/api/channels", toChat);
 
 app.use("/api", (req, res) => {
   res.status(404).json({ error: "Route not found", correlationId: req.correlationId });
