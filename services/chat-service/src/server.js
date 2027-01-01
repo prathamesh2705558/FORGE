@@ -4,6 +4,8 @@ const http = require("http");
 const express = require("express");
 const cors = require("cors");
 const { attach } = require("./realtime/socket");
+const bus = require("./events/bus");
+const { onMemberEvent } = require("./services/memberCache");
 
 const app = express();
 
@@ -26,6 +28,7 @@ app.get("/health", (req, res) => {
 });
 
 app.use("/channels", require("./routes/channels"));
+app.use("/presence", require("./routes/presence"));
 
 // Catches any error that a route did not handle
 app.use((err, req, res, next) => {
@@ -45,3 +48,7 @@ attach(server);
 server.listen(PORT, () => {
     console.log(`Chat Service running on port ${PORT}`);
 });
+
+// Keep our member cache fresh from Identity's events
+bus.subscribe("chat.member-events", ["member.*"], onMemberEvent);
+bus.connect(); // runs in the background, the server does not wait for it

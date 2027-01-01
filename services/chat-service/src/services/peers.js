@@ -1,3 +1,5 @@
+const { upsertMemberCache } = require("./memberCache");
+
 const TRACKER_URL = process.env.TRACKER_URL || "http://localhost:3002";
 const IDENTITY_URL = process.env.IDENTITY_URL || "http://localhost:3001";
 
@@ -21,7 +23,7 @@ async function askTracker(path, token) {
 const projectAccess = (key, token) => askTracker(`/projects/${encodeURIComponent(key)}`, token);
 const taskAccess = (identifier, token) => askTracker(`/tasks/${encodeURIComponent(identifier)}`, token);
 
-// Asks Identity: "active", "inactive", "missing" or "down"
+// Asks Identity: "active", "inactive", "missing" or "down". Also refreshes the cache.
 async function memberStatus(memberId, token) {
   try {
     const r = await fetch(`${IDENTITY_URL}/members/${encodeURIComponent(memberId)}`, {
@@ -31,6 +33,7 @@ async function memberStatus(memberId, token) {
     if (r.status === 404) return "missing";
     if (!r.ok) return "down";
     const data = await r.json();
+    await upsertMemberCache(data).catch((err) => console.error("cache save failed:", err.message));
     return data.isActive === true ? "active" : "inactive";
   } catch (err) {
     return "down";

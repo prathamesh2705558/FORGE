@@ -24,16 +24,25 @@ model Channel {
   ref       String
   createdAt DateTime        @default(now())
   members   ChannelMember[]
+  reads     ChannelRead[]
   messages  Message[]
 
   @@unique([type, ref])
 }
 
 model ChannelMember {
-  channel    Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  channel   Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  channelId String
+  memberId  String
+
+  @@id([channelId, memberId])
+}
+
+model ChannelRead {
+  channel    Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
   channelId  String
   memberId   String
-  lastReadAt DateTime?
+  lastReadAt DateTime @default(now())
 
   @@id([channelId, memberId])
 }
@@ -44,7 +53,18 @@ model Message {
   channelId String
   authorId  String
   body      String
+  mentions  String[] @default([])
+  taskRefs  String[] @default([])
   createdAt DateTime @default(now())
 
   @@index([channelId, createdAt])
+}
+
+model MemberCache {
+  memberId  String   @id
+  name      String
+  avatarUrl String?
+  isActive  Boolean  @default(true)
+  updatedAt DateTime
+  syncedAt  DateTime @default(now()) @updatedAt
 }

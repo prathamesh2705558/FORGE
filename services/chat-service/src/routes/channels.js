@@ -3,8 +3,12 @@ const prisma = require("../config/prisma");
 const wrap = require("../utils/wrap");
 const { requireAuth } = require("../middleware/auth");
 const { getOrCreate, checkAccess } = require("../services/channels");
-const { cleanBody, publicMessage, sendMessage } = require("../services/messages");
+const {
+  cleanBody, checkMentions, publicMessage, withAuthors, sendMessage,
+} = require("../services/messages");
 const { memberStatus } = require("../services/peers");
+const { ensureRead, markRead, unreadFor } = require("../services/reads");
+const { peopleMap, person } = require("../services/memberCache");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -21,7 +25,9 @@ router.post(
     const access = await checkAccess({ type: "PROJECT", ref: key }, req.user, req.token);
     if (!access.ok) return res.status(access.status).json({ error: access.error });
 
-    res.json(await getOrCreate("PROJECT", key));
+    const channel = await getOrCreate("PROJECT", key);
+    await ensureRead(channel.id, [req.user.id]);
+    res.json(channel);
   })
 );
 
@@ -37,7 +43,9 @@ router.post(
     const access = await checkAccess({ type: "TASK", ref: identifier }, req.user, req.token);
     if (!access.ok) return res.status(access.status).json({ error: access.error });
 
-    res.json(await getOrCreate("TASK", identifier));
+    const channel = await getOrCreate("TASK", identifier);
+    await ensureRead(channel.id, [req.user.id]);
+    res.json(channel);
   })
 );
 
@@ -54,20 +62,26 @@ router.post(
     }
 
     const ref = [req.user.id, otherId].sort().join(":");
+    const both = [req.user.id, otherId];
 
     // If the conversation already exists we do not need Identity at all
     const existing = await prisma.channel.findUnique({ where: { type_ref: { type: "DM", ref } } });
-    if (existing) return res.json(existing);
+    if (existing) {
+      await ensureRead(existing.id, both);
+      return res.json(existing);
+    }
 
     const status = await memberStatus(otherId, req.token);
     if (status === "down") return res.status(503).json({ error: "Identity service unavailable" });
     if (status !== "active") return res.status(400).json({ error: "Not an active member" });
 
-    res.json(await getOrCreate("DM", ref, [req.user.id, otherId]));
+    const dm = await getOrCreate("DM", ref, both);
+    await ensureRead(dm.id, both);
+    res.json(dm);
   })
 );
 
-// My DM conversations, newest activity first
+// My DM conversations, newest activity first, with the other person's name
 router.get(
   "/dms",
   wrap(async (req, res) => {
@@ -90,7 +104,33 @@ router.get(
         const tb = new Date(b.lastMessage ? b.lastMessage.createdAt : b.createdAt);
         return tb - ta;
       });
-    res.json(items);
+    const map = await peopleMap(items.map((i) => i.otherMemberId));
+    res.json(items.map((i) => ({ ...i, other: person(map, i.otherMemberId) })));
+  })
+);
+
+// ---------- Unread ----------
+
+// { total, items: [{ channelId, type, ref, unread }] } for me
+router.get(
+  "/unread",
+  wrap(async (req, res) => {
+    res.json(await unreadFor(req.user.id));
+  })
+);
+
+// "I have read everything in this channel up to now"
+router.post(
+  "/:id/read",
+  wrap(async (req, res) => {
+    const channel = await prisma.channel.findUnique({ where: { id: req.params.id } });
+    if (!channel) return res.status(404).json({ error: "Channel not found" });
+
+    const access = await checkAccess(channel, req.user, req.token);
+    if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+    await markRead(channel.id, req.user.id);
+    res.json({ ok: true });
   })
 );
 
@@ -135,7 +175,7 @@ router.get(
     const page = rows.slice(0, limit).reverse();
 
     res.json({
-      items: page.map(publicMessage),
+      items: await withAuthors(page),
       hasMore,
       nextBefore: hasMore ? page[0].id : null,
     });
@@ -157,7 +197,15 @@ router.post(
     const access = await checkAccess(channel, req.user, req.token);
     if (!access.ok) return res.status(access.status).json({ error: access.error });
 
-    const message = await sendMessage({ channelId: channel.id, authorId: req.user.id, body });
+    const checked = await checkMentions(req.body.mentions, channel);
+    if (checked.error) return res.status(400).json({ error: checked.error });
+
+    const message = await sendMessage({
+      channel,
+      authorId: req.user.id,
+      body,
+      mentions: checked.mentions,
+    });
     res.status(201).json(message);
   })
 );

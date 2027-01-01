@@ -44,6 +44,7 @@ app.get("/health/services", async (req, res) => {
 
 app.use("/api", gatewayAuth);
 app.use("/api", require("./routes/home")); // composed answers
+app.use("/api", require("./routes/taskView")); // task + presence, composed
 
 const toIdentity = forward(IDENTITY_URL, "Identity");
 const toTracker = forward(TRACKER_URL, "Tracker");
@@ -54,6 +55,7 @@ app.use("/api/projects", toTracker);
 app.use("/api/tasks", toTracker);
 const toChat = forward(CHAT_URL, "Chat");
 app.use("/api/channels", toChat);
+app.use("/api/presence", toChat);
 
 app.use("/api", (req, res) => {
   res.status(404).json({ error: "Route not found", correlationId: req.correlationId });

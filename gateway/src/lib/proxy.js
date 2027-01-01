@@ -51,4 +51,4 @@ async function getJson(url, req) {
   return r.json();
 }
 
-module.exports = { forward, getJson };
+module.exports = { forward, getJson, serviceHeaders };
